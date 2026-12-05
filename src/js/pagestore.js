@@ -39,7 +39,6 @@ import contextMenu from './contextmenu.js';
 import logger from './logger.js';
 import { orphanizeString } from './text-utils.js';
 import { redirectEngine } from './redirect-engine.js';
-import staticNetFilteringEngine from './static-net-filtering.js';
 import µb from './background.js';
 
 /*******************************************************************************
@@ -142,20 +141,13 @@ const NetFilteringResultCache = class {
 
     lookupResult(fctxt) {
         const entry = this.results.get(
-            fctxt.getDocHostname() + ' ' +
-            fctxt.type + ' ' +
-            fctxt.url
+            `${fctxt.getDocHostname()} ${fctxt.type} ${fctxt.url}`
         );
         if ( entry === undefined ) { return; }
         // We need to use a new WAR secret if one is present since WAR secrets
         // can only be used once.
-        if (
-            entry.redirectURL !== undefined &&
-            entry.redirectURL.startsWith(this.extensionOriginURL)
-        ) {
-            const redirectURL = new URL(entry.redirectURL);
-            redirectURL.searchParams.set('secret', vAPI.warSecret.short());
-            entry.redirectURL = redirectURL.href;
+        if ( entry.redirectURL?.startsWith(vAPI.Net.warOrigin) ) {
+            entry.redirectURL = `${vAPI.net.reuseWarURL(entry.redirectURL)}`;
         }
         return entry;
     }
@@ -287,14 +279,11 @@ const PageStore = class {
 
         this.frameAddCount = 0;
         this.clickedToLoad = new Set();
+        this.hasUnprocessedRequest = false;
 
         if ( this.titleFromDetails(details) === false ) {
             this.title = topURL;
         }
-
-        // Remember if the webpage was potentially improperly filtered, for
-        // reporting purpose.
-        this.hasUnprocessedRequest = vAPI.net.hasUnprocessedRequest(tabId);
 
         return this;
     }
@@ -385,19 +374,20 @@ const PageStore = class {
             .setMethod('')
             .setRealm('network');
         fctxt.setType('specifichide');
-        let result = staticNetFilteringEngine.matchRequest(fctxt, 0b11);
+        const { staticNetFilteringEngine: snfe } = µb;
+        let result = snfe.matchRequest(fctxt, 0b11);
         if ( result !== 0 ) {
             out.specific = result !== 2;
             if ( logger.enabled ) {
-                fctxt.setFilter(staticNetFilteringEngine.toLogData()).toLogger();
+                fctxt.setFilter(snfe.toLogData()).toLogger();
             }
         }
         fctxt.setType('generichide');
-        result = staticNetFilteringEngine.matchRequest(fctxt, 0b11);
+        result = snfe.matchRequest(fctxt, 0b11);
         if ( result !== 0 ) {
             out.generic = result !== 2;
             if ( logger.enabled ) {
-                fctxt.setFilter(staticNetFilteringEngine.toLogData()).toLogger();
+                fctxt.setFilter(snfe.toLogData()).toLogger();
             }
         }
         return out;
@@ -444,9 +434,6 @@ const PageStore = class {
         });
     }
 
-    // https://github.com/gorhill/uBlock/issues/2053
-    //   There is no way around using journaling to ensure we deal properly with
-    //   potentially out of order navigation events vs. network request events.
     journalAddRequest(fctxt, result) {
         const hostname = fctxt.getHostname();
         if ( hostname === '' ) { return; }
@@ -547,7 +534,7 @@ const PageStore = class {
         }
 
         // Static filtering has lowest precedence.
-        const snfe = staticNetFilteringEngine;
+        const { staticNetFilteringEngine: snfe } = µb;
         if ( result === 0 || result === 3 ) {
             result = snfe.matchRequest(fctxt);
             if ( result !== 0 ) {
@@ -610,12 +597,13 @@ const PageStore = class {
 
         if ( this.isTrusted(fctxt) ) { return 0; }
 
-        let result = staticNetFilteringEngine.matchHeaders(fctxt, ...headers);
+        const { staticNetFilteringEngine: snfe } = µb;
+        let result = snfe.matchHeaders(fctxt, ...headers);
         if ( result === 0 ) { return 0; }
 
         const loggerEnabled = logger.enabled;
         if ( loggerEnabled ) {
-            fctxt.filter = staticNetFilteringEngine.toLogData();
+            fctxt.filter = snfe.toLogData();
         }
 
         // Dynamic filtering allow rules
@@ -653,9 +641,10 @@ const PageStore = class {
     }
 
     redirectBlockedRequest(fctxt) {
-        const directives = staticNetFilteringEngine.redirectRequest(redirectEngine, fctxt) || [];
+        const { staticNetFilteringEngine: snfe } = µb;
+        const directives = snfe.redirectRequest(redirectEngine, fctxt) || [];
         if ( this.urlSkippableResources.has(fctxt.itype) ) {
-            staticNetFilteringEngine.urlSkip(fctxt, true, directives);
+            snfe.urlSkip(fctxt, true, directives);
         }
         if ( directives.length === 0 ) { return; }
         if ( logger.enabled !== true ) { return; }
@@ -668,13 +657,14 @@ const PageStore = class {
     }
 
     redirectNonBlockedRequest(fctxt) {
+        const { staticNetFilteringEngine: snfe } = µb;
         const directives = [];
-        staticNetFilteringEngine.transformURL(fctxt, directives);
-        if ( staticNetFilteringEngine.hasQuery(fctxt) ) {
-            staticNetFilteringEngine.filterQuery(fctxt, directives);
+        snfe.transformURL(fctxt, directives);
+        if ( snfe.hasQuery(fctxt) ) {
+            snfe.filterQuery(fctxt, directives);
         }
         if ( this.urlSkippableResources.has(fctxt.itype) ) {
-            staticNetFilteringEngine.urlSkip(fctxt, false, directives);
+            snfe.urlSkip(fctxt, false, directives);
         }
         if ( directives.length === 0 ) { return; }
         if ( logger.enabled !== true ) { return; }
@@ -687,7 +677,7 @@ const PageStore = class {
     }
 
     skipMainDocument(fctxt, blocked) {
-        const directives = staticNetFilteringEngine.urlSkip(fctxt, blocked);
+        const directives = µb.staticNetFilteringEngine.urlSkip(fctxt, blocked);
         if ( directives === undefined ) { return; }
         fctxt.pushFilters(directives.map(a => a.logData()));
         if ( fctxt.redirectURL === undefined ) { return; }
@@ -800,9 +790,10 @@ const PageStore = class {
     shouldExceptCname(fctxt) {
         fctxt.setType('cname');
         fctxt.setURL(fctxt.getDocOrigin());
-        const result = staticNetFilteringEngine.matchRequest(fctxt, 0b11);
+        const { staticNetFilteringEngine: snfe } = µb;
+        const result = snfe.matchRequest(fctxt, 0b11);
         const exceptCname = result === 2
-            ? staticNetFilteringEngine.toLogData()
+            ? snfe.toLogData()
             : false;
         if ( exceptCname === false ) { return false; }
         if ( exceptCname instanceof Object ) {
