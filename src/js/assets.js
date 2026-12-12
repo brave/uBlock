@@ -1270,6 +1270,7 @@ async function diffUpdater() {
             if ( typeof error !== 'string' ) { return; }
             ubolog(`Diff updater: terminate because ${error}`);
         };
+        let workerIsAlive = false;
         worker.onmessage = ev => {
             const data = ev.data || {};
             if ( data.what === 'ready' ) {
@@ -1277,10 +1278,10 @@ async function diffUpdater() {
                 while ( toHardUpdate.length !== 0 ) {
                     const assetDetails = toHardUpdate.shift();
                     assetDetails.fetch = true;
-                    ubolog('Diff updater: post message', assetDetails);
                     worker.postMessage(assetDetails);
                     pendingOps += 1;
                 }
+                workerIsAlive = true;
                 return;
             }
             if ( data.what === 'broken' ) {
@@ -1295,7 +1296,6 @@ async function diffUpdater() {
                     data.text = result.content || '';
                     data.status = undefined;
                     checkAndCorrectDiffPath(data);
-                    ubolog('Diff updater: post message', data);
                     worker.postMessage(data);
                 });
                 return;
@@ -1333,7 +1333,6 @@ async function diffUpdater() {
                 ubolog('Diff updater: soft updating', toSoftUpdate.map(v => v.assetKey).join());
                 while ( toSoftUpdate.length !== 0 ) {
                     const assetDetails = toSoftUpdate.shift();
-                    ubolog('Diff updater: post message', data);
                     worker.postMessage(assetDetails);
                     pendingOps += 1;
                 }
@@ -1343,6 +1342,10 @@ async function diffUpdater() {
         };
         ubolog('Diff updater: post message { what: "start" }');
         worker.postMessage({ what: 'start' });
+        vAPI.defer.once(15000).then(( ) => {
+            if ( workerIsAlive ) { return; }
+            terminate('worker not responding');
+        });
     } catch (reason) {
         ubolog(`Diff updater: cycle aborted because ${reason}`);
         resolve();

@@ -36,7 +36,7 @@ self.ubolOverlay = {
     url: new URL(document.baseURI),
     port: null,
     highlightedElements: [],
-    secretAttr: `z${self.crypto.randomUUID().replaceAll('-', '').slice(16)}`,
+    secretAttr: `z${(Math.PI * Math.random()).toString(36).slice(2)}`,
 
     start() {
         const cssStyle = [
@@ -323,6 +323,7 @@ self.ubolOverlay = {
         const onMessage = msg => {
             this.webext.runtime.onMessage.removeListener(onMessage);
             if ( msg?.what !== 'toolOverlayPairing' || msg?.succeed !== true ) {
+                resolve(false);
                 return stop();
             }
             frame.setAttribute('loaded', '');
