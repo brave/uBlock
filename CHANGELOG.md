@@ -1,3 +1,25 @@
+- [[firefox] Allow `replace=` to work on script resources regardless of disposition](https://github.com/gorhill/uBlock/commit/3b31b12260)
+- [[snfe] Do not test long patterns one by one](https://github.com/gorhill/uBlock/commit/a5dd436fb3) by @rigaz29 <https://github.com/rigaz29>
+- [[hntrie] Support more than 16 MB of character data in HNTrieContainer](https://github.com/gorhill/uBlock/commit/ea30712d41) by @rigaz29 <https://github.com/rigaz29>
+- [[biditrie] Do not store extra values in cells of BidiTrieContainer](https://github.com/gorhill/uBlock/commit/a191f33cfb) by @rigaz29 <https://github.com/rigaz29>
+- [[hntrie] Use larger page size](https://github.com/gorhill/uBlock/commit/09b8c55745)
+- [Fix regressions re. context management of top URLs](https://github.com/gorhill/uBlock/commit/c9321ebe59)
+- [[regression] Remove obsolete code path re. resolving tab URL](https://github.com/gorhill/uBlock/commit/943d75d8ad)
+- [Ensure rules are evaluated in proper context](https://github.com/gorhill/uBlock/commit/ca78117357)
+- [[snfe] Store registers-like variables into sfne instance](https://github.com/gorhill/uBlock/commit/5637dbe19c)
+
+----------
+
+# 1.78.2
+
+- [[snfe] Fix regression for long patterns with uppercase characters](https://github.com/gorhill/uBlock/commit/7d15bd65ae)
+- [Fix trusted status of about:blank and other such pages](https://github.com/gorhill/uBlock/commit/6a87504a13)
+- [Fix "Illegal invocation" when trapping native accessor properties](https://github.com/gorhill/uBlock/commit/29cec9eb02)
+
+----------
+
+# 1.78.0
+
 - [[chromium] Set minimum version of Chromium to 119](https://github.com/gorhill/uBlock/commit/cdc7727376)
 - [Add `zee-media-video` scriptlet](https://github.com/gorhill/uBlock/commit/0fd4494c7a)
 - [Add new static filter class for long patterns](https://github.com/gorhill/uBlock/commit/60517b083b)

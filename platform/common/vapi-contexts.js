@@ -112,14 +112,12 @@ function onTabUpdated(tabId, changeInfo, tab) {
     );
     if ( changedProps.length === 0 ) { return; }
     const tabData = tabDict.get(tabId) ?? onTabCreated(tab);
-    if ( changeInfo.discarded ) {
-        tabData.discarded = tab.changeInfo;
-    }
-    if ( changeInfo.title ) {
-        tabData.title = tab.title;
-    }
-    if ( changeInfo.url ) {
-        tabData.frameDict.get(0).url = tab.url;
+    tabData.discarded = tab.discarded;
+    tabData.status = tab.status;
+    tabData.title = tab.title;
+    const currentURL = tabData.frameDict.get(0)?.url;
+    if ( tab.url !== currentURL ) {
+        addFrame({ tabId: tab.id, frameId: 0, parentFrameId: -1, url: tab.url });
     }
     if ( tab.active ) {
         activeTabId = tabId;
@@ -129,7 +127,7 @@ function onTabUpdated(tabId, changeInfo, tab) {
         listener('tab-updated', details);
     }
 }
-onTabUpdated.filters = [ 'discarded', 'status', 'title', 'url' ];
+onTabUpdated.filters = [ 'active', 'discarded', 'status', 'title', 'url' ];
 
 function onTabRemoved(tabId) {
     const tabData = tabDict.get(tabId);
@@ -190,6 +188,52 @@ export function addFrame(details) {
 export function isHTTP(url) {
     return reIsHTTP.test(url);
 }
+
+// https://github.com/gorhill/httpswitchboard/issues/303
+//   Any scheme other than 'http' and 'https' is remapped into a fake
+//   URL which trick the rest of µBlock into being able to process an
+//   otherwise unmanageable scheme. µBlock needs web page to have a proper
+//   hostname to work properly, so just like the 'behind-the-scene'
+//   fake domain name, we map unknown schemes into a fake '{scheme}-scheme'
+//   hostname. This way, for a specific scheme you can create scope with
+//   rules which will apply only to that scheme.
+
+function fromDocumentBlockedURL(tabURL) {
+    try {
+        const url = new URL(tabURL);
+        const details = JSON.parse(url.searchParams.get('details'));
+        return details.url;
+    } catch {
+    }
+    return tabURL;
+}
+
+export function normalizeURL(url, tabId = 0) {
+    if ( tabId < 0 ) { return 'https://behind-the-scene/'; }
+    if ( isHTTP(url) ) { return url; }
+    if ( url.startsWith(documentBlockedURL) ) {
+        url = fromDocumentBlockedURL(url);
+        if ( isHTTP(url) ) { return url; }
+    }
+    try {
+        urlNormalizer.href = url;
+    } catch {
+        return url;
+    }
+    const protocol = urlNormalizer.protocol.slice(0, -1);
+    if ( urlNormalizer.hostname !== '' ) {
+        return `https://${urlNormalizer.hostname}.${protocol}-scheme`;
+    }
+    if ( protocol === 'about' && urlNormalizer.pathname !== '' ) {
+        return `https://${urlNormalizer.pathname}.${protocol}-scheme`;
+    }
+    return `https://${protocol}-scheme/`;
+}
+
+const urlNormalizer = new URL('about:blank');
+const documentBlockedURL = vAPI.getURL('/document-blocked.html?');
+
+/******************************************************************************/
 
 export function getEffectiveURL(tabId, frameId) {
     const tabData = tabDict.get(tabId);
