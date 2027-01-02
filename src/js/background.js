@@ -182,7 +182,7 @@ const µBlock = {  // jshint ignore:line
 
     // Read-only
     systemSettings: {
-        compiledMagic: 72,  // Increase when compiled format changes
+        compiledMagic: 73,  // Increase when compiled format changes
         selfieMagic: 72,    // Increase when selfie format changes
     },
 
@@ -276,14 +276,8 @@ const µBlock = {  // jshint ignore:line
     fromTabId(tabId, tabUrl) {
         this.tabId = tabId;
         const url = tabUrl ?? frameManager.getTopURL(tabId) ?? 'https://behind-the-scene/';
-        this.setTabURL(url);
+        this.setTabURL(frameManager.normalizeURL(url));
         return this;
-    }
-
-    maybeFromDocumentURL(documentUrl) {
-        if ( documentUrl === undefined ) { return; }
-        if ( documentUrl.startsWith(this.getTabOrigin()) ) { return; }
-        this.setTabURL(documentUrl);
     }
 
     // https://github.com/uBlockOrigin/uBlock-issues/issues/459
@@ -308,9 +302,6 @@ const µBlock = {  // jshint ignore:line
         }
         if ( this.tabId > 0 ) {
             if ( this.docId === 0 ) {
-                if ( this.itype !== this.MAIN_FRAME ) {
-                    this.maybeFromDocumentURL(details.documentUrl);
-                }
                 this.setDocOrigin(this.getTabOrigin());
                 return this;
             }
@@ -327,7 +318,7 @@ const µBlock = {  // jshint ignore:line
             return this;
         }
         // tabless request
-        const url = µBlock.normalizeTabURL(details.documentUrl ?? this.url);
+        const url = frameManager.normalizeURL(details.documentUrl ?? this.url);
         this.setTabURL(url).setDocOrigin(originFromURI(url));
         return this;
     }

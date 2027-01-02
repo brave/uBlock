@@ -311,7 +311,7 @@ function getFirewallRules(src, out) {
 
 function popupDataFromTabId(tabId, tabTitle) {
     const topURL = frameManager.getTopURL(tabId) ?? 'https://behind-the-scene/';
-    const normalizedURL = µb.normalizeTabURL(topURL, tabId);
+    const normalizedURL = frameManager.normalizeURL(topURL, tabId);
     const rootHostname = hostnameFromURI(normalizedURL);
     const µbus = µb.userSettings;
     const µbhs = µb.hiddenSettings;
@@ -349,6 +349,7 @@ function popupDataFromTabId(tabId, tabTitle) {
 
     const pageStore = µb.pageStoreFromTabId(tabId);
     if ( pageStore ) {
+        r.pageURL = pageStore.normalURL;
         r.hasUnprocessedRequest = pageStore.hasUnprocessedRequest;
         r.pageCounts = pageStore.counts;
         r.isTrustedSite = pageStore.isTrusted();
@@ -673,11 +674,20 @@ async function onMessage(request, sender) {
     case 'retrieveContentScriptParameters':
         return retrieveContentScriptParameters(sender, request);
 
-    case 'cosmeticFiltersInjected':
+    case 'elementsToCollapse': {
+        const context = sender.origin ?? sender.url;
+        if ( isNetworkURI(context) === false ) { break; }
+        request.hostname = hostnameFromURI(context);
+        request.selectors = request.selectors.map(a =>
+            `${a.tag}[${a.prop}="${CSS.escape(a.value)}"]`
+        );
+        request.type = 'net',
         cosmeticFilteringEngine.addToSelectorCache(request);
         break;
+    }
 
     case 'disableGenericCosmeticFilteringSurveyor':
+        request.hostname = hostnameFromURI(sender.origin ?? sender.url);
         cosmeticFilteringEngine.disableSurveyor(request);
         break;
 
